@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SİMSET Otomasyon - Görev Takip (Bulut)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Kurumsal Font: Montserrat -->
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Montserrat', sans-serif; background-color: #f3f4f6; }
+        .toast { transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        /* Login Overlay */
+        #loginOverlay { backdrop-filter: blur(8px); }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Giriş Ekranı (Login Overlay) -->
+    <div id="loginOverlay" class="fixed inset-0 bg-gradient-to-br from-slate-900 via-[#0a2540] to-slate-900 z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all border border-blue-900/30">
+            <div class="bg-gradient-to-r from-[#0f172a] via-[#1e3a8a] to-[#1d4ed8] p-8 text-center border-b-4 border-blue-400">
+                <img src="https://i.hizliresim.com/1dej4o0.png" alt="SİMSET Logo" class="h-20 mx-auto mb-4 object-contain brightness-0 invert drop-shadow-md">
+                <h2 class="text-2xl font-bold text-white tracking-wide">Sisteme Giriş</h2>
+                <p class="text-blue-100 text-sm mt-2 font-medium">Devam etmek için bir kullanıcı profili seçin.</p>
+            </div>
+            <div class="p-8">
+                <div class="mb-6">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Kullanıcı Seçin</label>
+                    <select id="loginUserSelect" class="w-full px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-blue-600 outline-none transition-all bg-slate-50 text-lg font-medium shadow-inner">
+                        <option value="">-- Kişi Seçiniz --</option>
+                        <option value="Admin" class="font-bold text-blue-700">🛡️ Sistem Yöneticisi (Admin)</option>
+                    </select>
+                </div>
+                <button onclick="window.processLogin()" class="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold py-4 rounded-xl transition-all shadow-lg hover:shadow-blue-300 flex items-center justify-center gap-2">
+                    <i data-lucide="log-in" class="w-5 h-5"></i>
+                    Sisteme Giriş Yap
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ana Uygulama İçeriği (Login sonrası görünür) -->
+    <div id="appContent" class="hidden">
+        <!-- Üst Bilgi (Header) -->
+        <header class="bg-white shadow-md sticky top-0 z-40 h-20 flex items-center justify-between px-6 border-t-4 border-red-600">
+            <div class="flex items-center gap-4">
+                <img src="https://i.hizliresim.com/1dej4o0.png" alt="SİMSET Logo" class="h-16 object-contain">
+                <div class="hidden md:flex flex-col border-l-2 border-slate-200 pl-4">
+                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Görev Takip Sistemi</h1>
+                    <span id="cloudStatus" class="flex items-center gap-1.5 text-xs font-semibold text-amber-500 mt-0.5">
+                        <i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i> Bağlanıyor...
+                    </span>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <!-- Aktif Kullanıcı Bilgisi -->
+                <div class="flex items-center gap-3 bg-slate-50 px-4 py-2 rounded-full border border-slate-200 shadow-sm">
+                    <div id="userAvatar" class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs">--</div>
+                    <span id="activeUserName" class="font-bold text-slate-800 text-sm hidden sm:inline">Yükleniyor...</span>
+                    <button onclick="window.processLogout()" class="text-slate-400 hover:text-red-600 transition-colors ml-1" title="Çıkış Yap">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div class="hidden lg:flex items-center gap-2">
+                    <button onclick="document.getElementById('fileInput').click()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-lg font-semibold transition-colors text-xs flex items-center gap-2">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i> İçe Aktar
+                    </button>
+                    <button onclick="exportData()" class="bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 rounded-lg font-semibold transition-colors text-xs flex items-center gap-2">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Yedekle
+                    </button>
+                </div>
+                <input type="file" id="fileInput" accept=".json" class="hidden" onchange="importData(event)">
+            </div>
+        </header>
+
+        <!-- Ana İçerik -->
+        <main class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <!-- Üst Kontrol Paneli -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                <h2 class="text-xl font-bold text-slate-900">Görev Yönetimi</h2>
+                <div class="flex gap-2">
+                    <button onclick="openPersonnelModal()" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2.5 rounded-lg font-semibold transition-colors shadow-sm">
+                        <i data-lucide="user-plus" class="w-5 h-5"></i>
+                        Kişi Tanımla
+                    </button>
+                    <button onclick="openModal()" class="flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-lg font-semibold transition-colors shadow-sm">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                        Yeni Görev Ekle
+                    </button>
+                </div>
+            </div>
+
+            <!-- İstatistik Kartları -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="bg-amber-100 p-3 rounded-lg text-amber-600"><i data-lucide="clock" class="w-6 h-6"></i></div>
+                    <div><p class="text-sm text-slate-500 font-semibold">Bekleyen</p><p class="text-2xl font-extrabold text-slate-900" id="stat-bekliyor">0</p></div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="bg-blue-100 p-3 rounded-lg text-blue-600"><i data-lucide="loader" class="w-6 h-6"></i></div>
+                    <div><p class="text-sm text-slate-500 font-semibold">Yapılıyor</p><p class="text-2xl font-extrabold text-slate-900" id="stat-yapiliyor">0</p></div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
+                    <div class="bg-emerald-100 p-3 rounded-lg text-emerald-600"><i data-lucide="check-circle" class="w-6 h-6"></i></div>
+                    <div><p class="text-sm text-slate-500 font-semibold">Tamamlandı</p><p class="text-2xl font-extrabold text-slate-900" id="stat-tamamlandi">0</p></div>
+                </div>
+            </div>
+
+            <!-- Sekmeler (Tabs) -->
+            <div class="flex border-b border-slate-300 mb-6 overflow-x-auto hide-scrollbar">
+                <button onclick="switchTab('toplanti')" id="tab-toplanti" class="px-5 py-3 text-sm font-bold border-b-2 border-red-600 text-red-600 whitespace-nowrap"><i data-lucide="users" class="w-4 h-4 inline mr-2"></i>Toplantı</button>
+                <button onclick="switchTab('planlama')" id="tab-planlama" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"><i data-lucide="calendar" class="w-4 h-4 inline mr-2"></i>Planlama</button>
+                <button onclick="switchTab('satinalma')" id="tab-satinalma" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"><i data-lucide="shopping-cart" class="w-4 h-4 inline mr-2"></i>Satınalma</button>
+                <button onclick="switchTab('muhasebe')" id="tab-muhasebe" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"><i data-lucide="calculator" class="w-4 h-4 inline mr-2"></i>Muhasebe</button>
+                <div class="border-l border-slate-300 mx-1"></div>
+                <button onclick="switchTab('completed')" id="tab-completed" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"><i data-lucide="check-circle-2" class="w-4 h-4 inline mr-2"></i>Tamamlananlar</button>
+                <button onclick="switchTab('personnel')" id="tab-personnel" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"><i data-lucide="user-cog" class="w-4 h-4 inline mr-2"></i>Kişiler</button>
+                <div class="border-l border-slate-300 mx-1"></div>
+                <button onclick="switchTab('logs')" id="tab-logs" class="px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"><i data-lucide="activity" class="w-4 h-4 inline mr-2"></i>Sistem Logları</button>
+            </div>
+
+            <!-- Tablolar -->
+            <div id="activeTasksContainer" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="bg-slate-100 border-b border-slate-200"><th class="py-4 px-6 font-bold text-sm text-slate-700 w-1/3">İş Tanımı</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Yapacak Kişi</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Tarih</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Durum</th><th class="py-4 px-6 font-bold text-sm text-slate-700 text-right">İşlemler</th></tr></thead><tbody id="taskTableBody" class="divide-y divide-slate-100"></tbody></table></div>
+                <div id="emptyState" class="hidden flex-col items-center justify-center py-12 text-center"><div class="bg-slate-50 p-4 rounded-full mb-4"><i data-lucide="clipboard-list" class="w-8 h-8 text-slate-400"></i></div><h3 class="text-lg font-bold text-slate-900 mb-1">Görev Yok</h3><p class="text-slate-500 text-sm font-medium">Yeni bir görev ekleyerek takibe başlayın.</p></div>
+            </div>
+
+            <div id="completedTasksContainer" class="hidden bg-white rounded-xl shadow-sm border border-emerald-200 overflow-hidden">
+                <div class="bg-emerald-50 border-b border-emerald-200 p-4 flex justify-between items-center"><div class="flex items-center gap-2 text-emerald-800 font-bold"><i data-lucide="filter" class="w-4 h-4"></i><span>Filtrele:</span></div><select id="completedFilter" onchange="window.renderTable()" class="px-4 py-1.5 border border-emerald-300 rounded-lg outline-none text-sm font-bold bg-white cursor-pointer"><option value="all">Tüm Sayfalar</option><option value="Toplantı">Sadece Toplantı</option><option value="Planlama">Sadece Planlama</option><option value="Satınalma">Sadece Satınalma</option><option value="Muhasebe">Sadece Muhasebe</option></select></div>
+                <div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="bg-emerald-100/50 border-b border-emerald-200"><th class="py-4 px-6 font-bold text-sm text-emerald-800">İş Tanımı</th><th class="py-4 px-6 font-bold text-sm text-emerald-800">Kategori</th><th class="py-4 px-6 font-bold text-sm text-emerald-800">Yapacak Kişi</th><th class="py-4 px-6 font-bold text-sm text-emerald-800">Tarih</th><th class="py-4 px-6 font-bold text-sm text-emerald-800">Kapatma</th><th class="py-4 px-6 font-bold text-sm text-emerald-800">Durum</th><th class="py-4 px-6 font-bold text-sm text-emerald-800 text-right">İşlemler</th></tr></thead><tbody id="completedTaskTableBody" class="divide-y divide-emerald-100"></tbody></table></div>
+                <div id="emptyCompletedState" class="hidden flex-col items-center justify-center py-12 text-center bg-emerald-50/30"><p class="text-emerald-600 font-medium">Bu kritere uygun tamamlanan görev yok.</p></div>
+            </div>
+
+            <div id="personnelContainer" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="bg-slate-100 border-b border-slate-200"><th class="py-4 px-6 font-bold text-sm text-slate-700 w-16">Kişi</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Ad Soyad</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Departman / Görev</th><th class="py-4 px-6 font-bold text-sm text-slate-700 text-right">İşlemler</th></tr></thead><tbody id="personnelTableBody" class="divide-y divide-slate-100"></tbody></table></div>
+                <div id="emptyPersonnelState" class="hidden flex-col items-center justify-center py-12 text-center bg-slate-50"><div class="bg-white p-4 rounded-full mb-4 shadow-sm border border-slate-200"><i data-lucide="users" class="w-8 h-8 text-slate-400"></i></div><h3 class="text-lg font-bold text-slate-900 mb-1">Henüz Kişi Yok</h3><button onclick="window.openPersonnelModal()" class="mt-4 bg-slate-800 text-white hover:bg-slate-900 px-5 py-2.5 rounded-lg font-semibold transition-colors">İlk Kişiyi Ekle</button></div>
+            </div>
+
+            <!-- Sistem Logları (İşlem Geçmişi) Tablosu -->
+            <div id="logsContainer" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-50 border-b border-slate-200 p-4 flex justify-between items-center">
+                    <div class="flex items-center gap-2 text-slate-800 font-bold">
+                        <i data-lucide="history" class="w-4 h-4"></i>
+                        <span>İşlem Geçmişi (Son Kayıtlar)</span>
+                    </div>
+                </div>
+                <div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead><tr class="bg-slate-100 border-b border-slate-200"><th class="py-4 px-6 font-bold text-sm text-slate-700">Tarih / Saat</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Kullanıcı</th><th class="py-4 px-6 font-bold text-sm text-slate-700">İşlem Tipi</th><th class="py-4 px-6 font-bold text-sm text-slate-700">Detay</th></tr></thead><tbody id="logsTableBody" class="divide-y divide-slate-100"></tbody></table></div>
+                <div id="emptyLogsState" class="hidden flex-col items-center justify-center py-12 text-center bg-slate-50"><div class="bg-white p-4 rounded-full mb-4 shadow-sm border border-slate-200"><i data-lucide="activity" class="w-8 h-8 text-slate-400"></i></div><h3 class="text-lg font-bold text-slate-900 mb-1">Henüz İşlem Yok</h3><p class="text-slate-500 font-medium">Sistemde herhangi bir değişiklik yapıldığında burada listelenecektir.</p></div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="taskModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4 opacity-0 transition-opacity">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg transform scale-95 transition-transform duration-300" id="modalContent">
+            <div class="flex justify-between items-center p-6 border-b border-slate-100">
+                <h3 class="text-xl font-bold text-slate-900" id="modalTitle">Yeni Görev Ekle</h3>
+                <button onclick="window.closeModal()" class="text-slate-400 hover:text-red-600 transition-colors"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="p-6">
+                <form id="taskForm" onsubmit="window.saveTask(event)">
+                    <input type="hidden" id="taskId">
+                    <div class="mb-4">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Kategori / Sayfa</label>
+                        <select id="taskCategory" required class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-red-600 outline-none bg-slate-50 font-semibold" onchange="window.toggleForwardGroup()">
+                            <option value="Toplantı">Toplantı</option>
+                            <option value="Planlama">Planlama</option>
+                            <option value="Satınalma">Satınalma</option>
+                            <option value="Muhasebe">Muhasebe</option>
+                        </select>
+                    </div>
+                    <div class="mb-4" id="forwardGroup" style="display: none;">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1 flex items-center gap-1"><i data-lucide="forward" class="w-4 h-4"></i> Yönlendirilecek Sayfa (Opsiyonel)</label>
+                        <select id="taskForwardedTo" class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-red-600 outline-none bg-slate-50 text-slate-800 font-medium">
+                            <option value="">-- Yönlendirme Yok --</option>
+                            <option value="Planlama">Planlama Sayfasına Gönder</option>
+                            <option value="Satınalma">Satınalma Sayfasına Gönder</option>
+                            <option value="Muhasebe">Muhasebe Sayfasına Gönder</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Yapılacak İş Tanımı</label>
+                        <textarea id="taskDesc" required rows="3" class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-red-600 outline-none font-medium" placeholder="Görev detaylarını yazın..."></textarea>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1 flex justify-between">
+                            <span>Yapacak Kişi</span>
+                            <button type="button" onclick="window.closeModal(); window.openPersonnelModal();" class="text-xs text-red-600 hover:text-red-800 font-bold">Yeni Kişi Tanımla</button>
+                        </label>
+                        <select id="taskAssignee" required class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-red-600 outline-none bg-white font-medium"></select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 mb-6">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Verilen Tarih</label>
+                            <input type="date" id="taskDate" required class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-red-600 outline-none font-medium">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Durum</label>
+                            <select id="taskStatus" class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-red-600 outline-none bg-white font-semibold">
+                                <option value="Bekliyor">Bekliyor</option>
+                                <option value="Yapılıyor">Yapılıyor</option>
+                                <option value="Tamamlandı">Tamamlandı</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button type="button" onclick="window.closeModal()" class="px-5 py-2.5 text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors rounded-lg font-bold">İptal</button>
+                        <button type="submit" class="px-5 py-2.5 text-white bg-red-600 hover:bg-red-700 transition-colors rounded-lg font-bold flex items-center gap-2"><i data-lucide="save" class="w-4 h-4"></i> Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="personnelModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4 opacity-0 transition-opacity">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm transform scale-95 transition-transform duration-300" id="personnelModalContent">
+            <div class="flex justify-between items-center p-6 border-b border-slate-100">
+                <h3 class="text-xl font-bold text-slate-900" id="personnelModalTitle">Kişi Tanımla</h3>
+                <button onclick="window.closePersonnelModal()" class="text-slate-400 hover:text-red-600 transition-colors"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="p-6">
+                <form id="personnelForm" onsubmit="window.savePersonnel(event)">
+                    <input type="hidden" id="personnelId">
+                    <div class="mb-4">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Ad Soyad</label>
+                        <input type="text" id="personnelName" required class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-slate-800 outline-none font-medium placeholder-slate-400" placeholder="Örn: Ahmet Yılmaz">
+                    </div>
+                    <div class="mb-6">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Departman / Görev</label>
+                        <input type="text" id="personnelDept" class="w-full px-4 py-2 border-2 border-slate-200 rounded-lg focus:border-slate-800 outline-none font-medium placeholder-slate-400" placeholder="Örn: Üretim Sorumlusu">
+                    </div>
+                    <div class="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button type="button" onclick="window.closePersonnelModal()" class="px-5 py-2.5 text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors rounded-lg font-bold">İptal</button>
+                        <button type="submit" class="px-5 py-2.5 text-white bg-slate-800 hover:bg-slate-900 transition-colors rounded-lg font-bold flex items-center gap-2"><i data-lucide="save" class="w-4 h-4"></i> Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-[200] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Veriler
+        window.tasks = [];
+        window.personnelList = [];
+        window.logs = []; // Log kayıtlarını tutacak dizi
+        window.currentCategory = 'Toplantı';
+        window.currentLoggedInUser = localStorage.getItem('simset_logged_user') || null;
+        
+        let currentUser = null;
+        let db = null;
+        let isOfflineMode = false;
+        let isCleaningLogs = false; // Temizlik sırasında işlem çakışmasını engellemek için
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyB2XhTsVtSuMI_gctXUjeT5b4T2vQ8_N34",
+            authDomain: "odemetakip-485d1.firebaseapp.com",
+            projectId: "odemetakip-485d1",
+            storageBucket: "odemetakip-485d1.firebasestorage.app",
+            messagingSenderId: "199922422901",
+            appId: "1:199922422901:web:62b173475d8090c143d43c",
+            measurementId: "G-QY27SY85LV"
+        };
+
+        const appId = "SIMSET-GOREV-OTOMASYONU";
+
+        // Firebase Başlat
+        try {
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            db = getFirestore(app);
+
+            const initAuth = async () => {
+                try {
+                    let isCustomTokenSuccess = false;
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        try { 
+                            await signInWithCustomToken(auth, __initial_auth_token); 
+                            isCustomTokenSuccess = true;
+                        } catch (e) { 
+                            console.warn("SİMSET: Kendi veritabanınız kullanıldığı için otomatik jeton es geçildi. Anonim (şifresiz) girişe yönlendiriliyor...");
+                        }
+                    }
+                    if (!isCustomTokenSuccess) {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) { 
+                    console.error("SİMSET Kimlik Hatası: Lütfen Firebase konsolunuzdan 'Anonymous' (Anonim) girişi aktif edin.", error);
+                    fallbackToOffline("Kimlik Hatası / Anonim Kapalı"); 
+                }
+            };
+
+            onAuthStateChanged(auth, async (user) => {
+                currentUser = user;
+                if (user) {
+                    setCloudStatus('Buluta Bağlı', 'text-emerald-600', 'cloud');
+                    setupCloudListeners(); 
+                } else { fallbackToOffline("Bekleniyor"); }
+            });
+
+            initAuth();
+        } catch (error) { fallbackToOffline("Hata"); }
+
+        function setCloudStatus(text, colorClass, iconName) {
+            const el = document.getElementById('cloudStatus');
+            if(el) {
+                el.className = `flex items-center gap-1.5 text-xs font-bold ${colorClass} mt-0.5`;
+                el.innerHTML = `<i data-lucide="${iconName}" class="w-3.5 h-3.5"></i> ${text}`;
+                lucide.createIcons();
+            }
+        }
+
+        function fallbackToOffline(reason = "Çevrimdışı") {
+            isOfflineMode = true;
+            setCloudStatus(`${reason} (Yerel)`, 'text-slate-500', 'wifi-off');
+            window.tasks = JSON.parse(localStorage.getItem('simset_tasks_local')) || [];
+            window.personnelList = JSON.parse(localStorage.getItem('simset_personnel_local')) || [];
+            window.logs = JSON.parse(localStorage.getItem('simset_logs_local')) || [];
+            window.cleanOldLogs(); // Yerel hafıza için 15 günlük logları temizle
+            checkLoginState();
+            window.renderTable();
+            window.renderPersonnelTable();
+            window.renderLogsTable();
+        }
+
+        function setupCloudListeners() {
+            if (!currentUser || isOfflineMode || !db) return;
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'simset_tasks'), (snap) => {
+                window.tasks = snap.docs.map(doc => ({id: parseInt(doc.id), ...doc.data()}));
+                window.renderTable();
+            });
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'simset_personnel'), (snap) => {
+                window.personnelList = snap.docs.map(doc => ({id: parseInt(doc.id), ...doc.data()}));
+                window.renderPersonnelTable();
+                updateLoginDropdown();
+                checkLoginState();
+            });
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'simset_logs'), (snap) => {
+                window.logs = snap.docs.map(doc => ({id: parseInt(doc.id), ...doc.data()}));
+                window.cleanOldLogs(); // Buluttan gelen loglar için 15 günlük temizlik
+                window.renderLogsTable();
+            });
+        }
+
+        // --- 15 GÜNLÜK OTOMATİK LOG TEMİZLİĞİ ---
+        window.cleanOldLogs = async function() {
+            if (isCleaningLogs) return; // Temizlik zaten yapılıyorsa işlemi tekrar etme
+            
+            const fifteenDaysAgo = new Date();
+            fifteenDaysAgo.setDate(fifteenDaysAgo.getDate() - 15);
+            
+            const logsToDelete = window.logs.filter(log => new Date(log.timestamp) < fifteenDaysAgo);
+            
+            if (logsToDelete.length > 0) {
+                isCleaningLogs = true;
+                if (isOfflineMode) {
+                    window.logs = window.logs.filter(log => new Date(log.timestamp) >= fifteenDaysAgo);
+                    localStorage.setItem('simset_logs_local', JSON.stringify(window.logs));
+                    window.renderLogsTable();
+                    isCleaningLogs = false;
+                } else if (currentUser && db) {
+                    // Bulut üzerinden toplu olarak eski logları sil
+                    await Promise.all(logsToDelete.map(log => 
+                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_logs', log.id.toString())).catch(e => console.error("Eski log silinemedi:", e))
+                    ));
+                    isCleaningLogs = false;
+                }
+            }
+        };
+
+        // --- SİSTEM LOG KAYIT FONKSİYONU ---
+        window.addLog = async function(action, detail) {
+            const user = window.currentLoggedInUser || 'Bilinmeyen Kullanıcı';
+            const logData = {
+                id: Date.now(),
+                user: user,
+                action: action,
+                detail: detail,
+                timestamp: new Date().toISOString()
+            };
+
+            if (isOfflineMode) {
+                window.logs.unshift(logData); // En başa ekle
+                localStorage.setItem('simset_logs_local', JSON.stringify(window.logs));
+                window.renderLogsTable();
+            } else if (currentUser && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_logs', logData.id.toString()), logData);
+                } catch(e) {
+                    console.error("Log yazılamadı", e);
+                }
+            }
+        };
+
+        window.renderLogsTable = function() {
+            const tbody = document.getElementById('logsTableBody');
+            const emptyState = document.getElementById('emptyLogsState');
+            if(!tbody) return;
+            tbody.innerHTML = '';
+            
+            if (window.logs.length === 0) {
+                emptyState.style.display = 'flex'; 
+                tbody.parentElement.classList.add('hidden');
+            } else {
+                emptyState.style.display = 'none'; 
+                tbody.parentElement.classList.remove('hidden');
+
+                // En yeni log en üstte (id aslında Date.now olduğu için ters sırala)
+                window.logs.sort((a, b) => b.id - a.id).forEach(log => {
+                    const tr = document.createElement('tr'); 
+                    tr.className = 'hover:bg-slate-50 transition-colors group';
+                    const d = new Date(log.timestamp);
+                    const formattedDate = d.toLocaleDateString('tr-TR') + ' ' + d.toLocaleTimeString('tr-TR');
+
+                    // İşlem tipine göre renk belirleme
+                    let actionBadge = `<span class="px-2 py-1 rounded bg-slate-100 text-slate-700 text-xs font-bold">${log.action}</span>`;
+                    if(log.action.includes('Sildi')) actionBadge = `<span class="px-2 py-1 rounded bg-red-100 text-red-700 text-xs font-bold">${log.action}</span>`;
+                    if(log.action.includes('Ekledi')) actionBadge = `<span class="px-2 py-1 rounded bg-emerald-100 text-emerald-700 text-xs font-bold">${log.action}</span>`;
+                    if(log.action.includes('Durum')) actionBadge = `<span class="px-2 py-1 rounded bg-blue-100 text-blue-700 text-xs font-bold">${log.action}</span>`;
+
+                    tr.innerHTML = `
+                        <td class="py-4 px-6 text-sm text-slate-600 font-medium">${formattedDate}</td>
+                        <td class="py-4 px-6 text-sm font-bold text-slate-800">${log.user}</td>
+                        <td class="py-4 px-6">${actionBadge}</td>
+                        <td class="py-4 px-6 text-sm text-slate-600">${log.detail}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+
+        // --- GİRİŞ / ÇIKIŞ SİSTEMİ ---
+        function updateLoginDropdown() {
+            const select = document.getElementById('loginUserSelect');
+            const currentVal = select.value;
+            select.innerHTML = '<option value="">-- Kişi Seçiniz --</option>';
+            select.innerHTML += '<option value="Admin" class="font-bold text-blue-700">🛡️ Sistem Yöneticisi (Admin)</option>';
+            
+            window.personnelList.forEach(p => {
+                if(p.name !== 'Admin') {
+                    select.innerHTML += `<option value="${p.name}">${p.name}</option>`;
+                }
+            });
+            select.value = currentVal;
+        }
+
+        function checkLoginState() {
+            const overlay = document.getElementById('loginOverlay');
+            const content = document.getElementById('appContent');
+            const avatar = document.getElementById('userAvatar');
+            
+            if (window.currentLoggedInUser) {
+                overlay.classList.add('hidden');
+                content.classList.remove('hidden');
+                document.getElementById('activeUserName').textContent = window.currentLoggedInUser;
+                
+                if(window.currentLoggedInUser === 'Admin') {
+                    avatar.className = "w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-white font-bold text-xs shadow-sm";
+                    avatar.textContent = "AD";
+                } else {
+                    avatar.className = "w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-sm";
+                    avatar.textContent = window.currentLoggedInUser.substring(0,2).toUpperCase();
+                }
+            } else {
+                overlay.classList.remove('hidden');
+                content.classList.add('hidden');
+                updateLoginDropdown();
+            }
+        }
+
+        window.processLogin = function() {
+            const selected = document.getElementById('loginUserSelect').value;
+            if (!selected) {
+                window.showToast("Lütfen bir kullanıcı seçin!", "error");
+                return;
+            }
+            window.currentLoggedInUser = selected;
+            localStorage.setItem('simset_logged_user', selected);
+            window.addLog("Sisteme Giriş", "Oturum açıldı."); // Log
+            window.showToast(`Hoş geldiniz, ${selected}!`, "success");
+            checkLoginState();
+        }
+
+        window.processLogout = function() {
+            if (confirm("Oturumu kapatmak istediğinize emin misiniz?")) {
+                window.addLog("Sistemden Çıkış", "Oturum kapatıldı."); // Log
+                window.currentLoggedInUser = null;
+                localStorage.removeItem('simset_logged_user');
+                checkLoginState();
+            }
+        }
+
+        // --- DİĞER JS FONKSİYONLARI ---
+        window.toggleForwardGroup = function() {
+            const cat = document.getElementById('taskCategory').value;
+            document.getElementById('forwardGroup').style.display = (cat === 'Toplantı' ? 'block' : 'none');
+        }
+
+        window.renderTable = function() {
+            const tbody = document.getElementById('taskTableBody');
+            const completedTbody = document.getElementById('completedTaskTableBody');
+            const filterEl = document.getElementById('completedFilter');
+            const completedFilter = filterEl ? filterEl.value : 'all';
+            if(!tbody || !completedTbody) return;
+            tbody.innerHTML = ''; completedTbody.innerHTML = '';
+            let stats = { bekliyor: 0, yapiliyor: 0, tamamlandi: 0 };
+            let activeCount = 0; let completedCount = 0;
+
+            window.tasks.sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(task => {
+                if (task.status === 'Bekliyor') stats.bekliyor++;
+                if (task.status === 'Yapılıyor') stats.yapiliyor++;
+                if (task.status === 'Tamamlandı') stats.tamamlandi++;
+
+                const taskCat = task.category || 'Planlama';
+                const isForwarded = !!task.forwardedTo;
+                const isCompleted = task.status === 'Tamamlandı';
+
+                let statusColor = 'text-amber-700'; let statusBg = 'bg-amber-100 border-amber-200';
+                if (task.status === 'Yapılıyor') { statusColor = 'text-blue-700'; statusBg = 'bg-blue-100 border-blue-200'; } 
+                else if (task.status === 'Tamamlandı') { statusColor = 'text-emerald-700'; statusBg = 'bg-emerald-100 border-emerald-200'; }
+
+                const formattedDate = new Date(task.date).toLocaleDateString('tr-TR');
+                let completedDateStr = task.completedDate ? new Date(task.completedDate).toLocaleDateString('tr-TR') : '-';
+
+                const statusSelect = `<select onchange="window.updateTaskStatus(${task.id}, this.value)" class="px-2 py-1 text-xs font-bold rounded-full border ${statusBg} ${statusColor} outline-none cursor-pointer text-center w-full max-w-[120px]"><option value="Bekliyor" ${task.status === 'Bekliyor' ? 'selected' : ''}>Bekliyor</option><option value="Yapılıyor" ${task.status === 'Yapılıyor' ? 'selected' : ''}>Yapılıyor</option><option value="Tamamlandı" ${task.status === 'Tamamlandı' ? 'selected' : ''}>Tamamlandı</option></select>`;
+
+                let badgeHtml = '';
+                if (isForwarded) {
+                    if (window.currentCategory === 'Toplantı') badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold mt-1 border border-slate-200"><i data-lucide="forward" class="w-3 h-3"></i> ${task.forwardedTo}</span>`;
+                    else if (window.currentCategory === task.forwardedTo) badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-50 text-red-600 text-[10px] font-bold mt-1 border border-red-200"><i data-lucide="corner-down-right" class="w-3 h-3"></i> Toplantıdan</span>`;
+                }
+
+                const tr = document.createElement('tr');
+                if (isCompleted) {
+                    if (taskCat === 'Toplantı' && isForwarded) {
+                        if (window.currentCategory === 'Toplantı') { tr.className = 'bg-emerald-50 hover:bg-emerald-100 transition-colors group'; tr.innerHTML = getRow(task, badgeHtml, formattedDate, statusSelect, true); tbody.appendChild(tr); activeCount++; }
+                    } else if (completedFilter === 'all' || completedFilter === taskCat) {
+                        tr.className = 'bg-emerald-50 hover:bg-emerald-100 transition-colors group'; tr.innerHTML = getCompletedRow(task, taskCat, formattedDate, completedDateStr, statusSelect); completedTbody.appendChild(tr); completedCount++;
+                    }
+                } else if (taskCat === window.currentCategory || task.forwardedTo === window.currentCategory) {
+                    tr.className = 'hover:bg-slate-50 transition-colors group'; tr.innerHTML = getRow(task, badgeHtml, formattedDate, statusSelect, false); tbody.appendChild(tr); activeCount++;
+                }
+            });
+
+            document.getElementById('emptyState').style.display = (activeCount === 0 ? 'flex' : 'none');
+            document.getElementById('emptyCompletedState').style.display = (completedCount === 0 ? 'flex' : 'none');
+            document.getElementById('stat-bekliyor').textContent = stats.bekliyor;
+            document.getElementById('stat-yapiliyor').textContent = stats.yapiliyor;
+            document.getElementById('stat-tamamlandi').textContent = stats.tamamlandi;
+            lucide.createIcons();
+        }
+
+        function getRow(t, badge, date, sel, comp) {
+            return `<td class="py-4 px-6 ${comp ? 'text-emerald-900' : 'text-slate-800'} font-medium max-w-xs"><div class="truncate ${comp ? 'line-through opacity-80' : ''}">${t.desc}</div>${badge}</td><td class="py-4 px-6"><div class="flex items-center gap-2 ${comp ? 'opacity-80' : ''}"><div class="w-8 h-8 rounded-full ${comp ? 'bg-emerald-200' : 'bg-slate-200'} flex items-center justify-center font-bold text-xs uppercase shrink-0">${t.assignee.substring(0,2)}</div><span class="font-bold text-sm">${t.assignee}</span></div></td><td class="py-4 px-6 font-medium ${comp ? 'text-emerald-700 opacity-80' : 'text-slate-600'}">${date}</td><td class="py-4 px-6">${sel}</td><td class="py-4 px-6 text-right"><div class="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onclick="window.editTask(${t.id})" class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg"><i data-lucide="edit-2" class="w-4 h-4"></i></button><button onclick="window.deleteTask(${t.id})" class="p-2 text-rose-600 hover:bg-rose-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></td>`;
+        }
+
+        function getCompletedRow(t, cat, date, cDate, sel) {
+            return `<td class="py-4 px-6 text-emerald-900 font-medium max-w-xs"><div class="truncate line-through opacity-80">${t.desc}</div></td><td class="py-4 px-6 text-emerald-700 opacity-80 font-bold">${cat}</td><td class="py-4 px-6"><div class="flex items-center gap-2 opacity-80"><div class="w-8 h-8 rounded-full bg-emerald-200 flex items-center justify-center font-bold text-xs uppercase shrink-0">${t.assignee.substring(0, 2)}</div><span class="font-bold text-sm text-emerald-800">${t.assignee}</span></div></td><td class="py-4 px-6 text-emerald-700 opacity-80 font-medium">${date}</td><td class="py-4 px-6 text-emerald-700 font-bold">${cDate}</td><td class="py-4 px-6">${sel}</td><td class="py-4 px-6 text-right"><div class="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onclick="window.editTask(${t.id})" class="p-2 text-indigo-600 hover:bg-indigo-100 rounded-lg"><i data-lucide="edit-2" class="w-4 h-4"></i></button><button onclick="window.deleteTask(${t.id})" class="p-2 text-rose-600 hover:bg-rose-100 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></td>`;
+        }
+
+        window.renderPersonnelTable = function() {
+            const tbody = document.getElementById('personnelTableBody');
+            if(!tbody) return; tbody.innerHTML = '';
+            document.getElementById('emptyPersonnelState').style.display = (window.personnelList.length === 0 ? 'flex' : 'none');
+            window.personnelList.forEach(p => {
+                const tr = document.createElement('tr'); tr.className = 'hover:bg-slate-50 transition-colors group';
+                tr.innerHTML = `<td class="py-4 px-6"><div class="w-10 h-10 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-700 font-bold text-sm uppercase">${p.name.substring(0, 2)}</div></td><td class="py-4 px-6 font-bold text-slate-800">${p.name}</td><td class="py-4 px-6 font-medium text-slate-600">${p.dept || '-'}</td><td class="py-4 px-6 text-right"><div class="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onclick="window.assignTaskTo('${p.name}')" class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg text-xs font-bold mr-2 transition-colors"><i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Görev Ver</button><button onclick="window.editPersonnel(${p.id})" class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"><i data-lucide="edit-2" class="w-4 h-4"></i></button><button onclick="window.deletePersonnel(${p.id})" class="p-2 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></td>`;
+                tbody.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        window.switchTab = function(tab) {
+            const tabs = ['toplanti', 'planlama', 'satinalma', 'muhasebe', 'completed', 'personnel', 'logs'];
+            ['activeTasksContainer', 'completedTasksContainer', 'personnelContainer', 'logsContainer'].forEach(c => document.getElementById(c).classList.add('hidden'));
+            tabs.forEach(t => { const btn = document.getElementById(`tab-${t}`); if(btn) btn.className = "px-5 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"; });
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            if (['muhasebe', 'planlama', 'satinalma', 'toplanti'].includes(tab)) {
+                document.getElementById('activeTasksContainer').classList.remove('hidden'); if(activeBtn) activeBtn.className = "px-5 py-3 text-sm font-bold border-b-2 border-red-600 text-red-600 whitespace-nowrap";
+                const m = { 'toplanti': 'Toplantı', 'planlama': 'Planlama', 'satinalma': 'Satınalma', 'muhasebe': 'Muhasebe' };
+                window.currentCategory = m[tab]; window.renderTable();
+            } else if (tab === 'completed') {
+                document.getElementById('completedTasksContainer').classList.remove('hidden'); if(activeBtn) activeBtn.className = "px-5 py-3 text-sm font-bold border-b-2 border-emerald-600 text-emerald-600 whitespace-nowrap";
+                window.renderTable();
+            } else if (tab === 'personnel') {
+                document.getElementById('personnelContainer').classList.remove('hidden'); if(activeBtn) activeBtn.className = "px-5 py-3 text-sm font-bold border-b-2 border-slate-800 text-slate-800 whitespace-nowrap";
+            } else if (tab === 'logs') {
+                document.getElementById('logsContainer').classList.remove('hidden'); if(activeBtn) activeBtn.className = "px-5 py-3 text-sm font-bold border-b-2 border-slate-800 text-slate-800 whitespace-nowrap";
+            }
+        }
+
+        window.updateTaskStatus = async function(id, status) {
+            const task = window.tasks.find(t => t.id === id); if (!task) return;
+            task.status = status; if (status === 'Tamamlandı') task.completedDate = new Date().toISOString(); else delete task.completedDate;
+            
+            // Logla
+            window.addLog("Durum Değiştirdi", `Görev durumu '${status}' olarak işaretlendi. (Görev: ${task.desc})`);
+
+            if (isOfflineMode) { localStorage.setItem('simset_tasks_local', JSON.stringify(window.tasks)); window.renderTable(); } 
+            else if (currentUser) { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_tasks', id.toString()), task); }
+            window.showToast('Görev durumu güncellendi.', 'success');
+        }
+
+        window.saveTask = async function(e) {
+            e.preventDefault();
+            const id = document.getElementById('taskId').value;
+            const cat = document.getElementById('taskCategory').value;
+            const taskData = { id: id ? parseInt(id) : Date.now(), category: cat, forwardedTo: (cat === 'Toplantı' ? document.getElementById('taskForwardedTo').value : ''), desc: document.getElementById('taskDesc').value.trim(), assignee: document.getElementById('taskAssignee').value, date: document.getElementById('taskDate').value, status: document.getElementById('taskStatus').value };
+            if (taskData.status === 'Tamamlandı') taskData.completedDate = new Date().toISOString();
+            
+            // Logla
+            window.addLog(id ? "Görev Güncelledi" : "Görev Ekledi", `'${taskData.desc}' (Kategori: ${taskData.category})`);
+
+            if (isOfflineMode) { if(id) { const i = window.tasks.findIndex(t => t.id == id); window.tasks[i] = taskData; } else window.tasks.push(taskData); localStorage.setItem('simset_tasks_local', JSON.stringify(window.tasks)); window.renderTable(); } 
+            else if (currentUser) { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_tasks', taskData.id.toString()), taskData); }
+            window.showToast('Kayıt başarılı.', 'success'); window.closeModal();
+        }
+
+        window.deleteTask = async function(id) {
+            const task = window.tasks.find(t => t.id === id);
+            if (!confirm('Silmek istediğinize emin misiniz?')) return;
+            
+            // Logla
+            window.addLog("Görev Sildi", `'${task ? task.desc : 'Bilinmeyen Görev'}' kalıcı olarak silindi.`);
+
+            if (isOfflineMode) { window.tasks = window.tasks.filter(t => t.id !== id); localStorage.setItem('simset_tasks_local', JSON.stringify(window.tasks)); window.renderTable(); } 
+            else if (currentUser) { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_tasks', id.toString())); }
+            window.showToast('Görev silindi.', 'error');
+        }
+
+        window.savePersonnel = async function(e) {
+            e.preventDefault();
+            const id = document.getElementById('personnelId').value;
+            const pData = { id: id ? parseInt(id) : Date.now(), name: document.getElementById('personnelName').value.trim(), dept: document.getElementById('personnelDept').value.trim() };
+            
+            // Logla
+            window.addLog(id ? "Personel Güncelledi" : "Personel Ekledi", `${pData.name} (${pData.dept})`);
+
+            if (isOfflineMode) { if(id) { const i = window.personnelList.findIndex(p => p.id == id); window.personnelList[i] = pData; } else window.personnelList.push(pData); localStorage.setItem('simset_personnel_local', JSON.stringify(window.personnelList)); window.renderPersonnelTable(); } 
+            else if (currentUser) { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_personnel', pData.id.toString()), pData); }
+            window.showToast('Kişi kaydedildi.', 'success'); window.closePersonnelModal();
+        }
+
+        window.deletePersonnel = async function(id) {
+            const person = window.personnelList.find(p => p.id === id);
+            if (!confirm('Bu kişiyi silmek istediğinize emin misiniz?')) return;
+            
+            // Logla
+            window.addLog("Personel Sildi", `'${person ? person.name : 'Bilinmeyen'}' listeden çıkarıldı.`);
+
+            if (isOfflineMode) { window.personnelList = window.personnelList.filter(p => p.id !== id); localStorage.setItem('simset_personnel_local', JSON.stringify(window.personnelList)); window.renderPersonnelTable(); } 
+            else if (currentUser) { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'simset_personnel', id.toString())); }
+            window.showToast('Kişi silindi.', 'error');
+        }
+
+        window.openModal = function(id = null, preAssignee = null) {
+            const m = document.getElementById('taskModal'); document.getElementById('taskForm').reset();
+            document.getElementById('taskId').value = (id || '');
+            document.getElementById('taskDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('taskCategory').value = window.currentCategory; window.toggleForwardGroup();
+            const sel = document.getElementById('taskAssignee'); 
+            sel.innerHTML = '<option value="">-- Kişi Seçin --</option>';
+            sel.innerHTML += '<option value="Admin" class="font-bold">Admin (Yönetici)</option>';
+            window.personnelList.forEach(p => {
+                if(p.name !== 'Admin') sel.innerHTML += `<option value="${p.name}">${p.name} ${p.dept?`(${p.dept})`:''}</option>`;
+            });
+            if (id) {
+                const t = window.tasks.find(x => x.id === id);
+                if (t) { document.getElementById('taskCategory').value = t.category; window.toggleForwardGroup(); document.getElementById('taskForwardedTo').value = t.forwardedTo || ''; document.getElementById('taskDesc').value = t.desc; document.getElementById('taskDate').value = t.date; document.getElementById('taskStatus').value = t.status; sel.value = t.assignee; }
+            } else if (preAssignee) sel.value = preAssignee;
+            m.classList.remove('hidden'); m.classList.add('flex'); setTimeout(() => { m.classList.remove('opacity-0'); document.getElementById('modalContent').classList.remove('scale-95'); }, 10);
+        }
+        window.closeModal = function() { const m = document.getElementById('taskModal'); m.classList.add('opacity-0'); document.getElementById('modalContent').classList.add('scale-95'); setTimeout(() => { m.classList.add('hidden'); m.classList.remove('flex'); }, 300); }
+        window.openPersonnelModal = function(id = null) { const m = document.getElementById('personnelModal'); document.getElementById('personnelForm').reset(); document.getElementById('personnelId').value = (id || ''); if (id) { const p = window.personnelList.find(x => x.id === id); if (p) { document.getElementById('personnelName').value = p.name; document.getElementById('personnelDept').value = p.dept || ''; } } m.classList.remove('hidden'); m.classList.add('flex'); setTimeout(() => { m.classList.remove('opacity-0'); document.getElementById('personnelModalContent').remove('scale-95'); }, 10); }
+        window.closePersonnelModal = function() { const m = document.getElementById('personnelModal'); m.classList.add('opacity-0'); document.getElementById('personnelModalContent').classList.add('scale-95'); setTimeout(() => { m.classList.add('hidden'); m.classList.remove('flex'); }, 300); }
+        window.showToast = function(msg, type) { const c = document.getElementById('toastContainer'); const t = document.createElement('div'); t.className = `toast flex items-center gap-3 text-white px-5 py-3 rounded-lg shadow-lg ${type==='success'?'bg-emerald-600':'bg-rose-600'} transition-all pointer-events-auto`; t.innerHTML = `<i data-lucide="${type==='success'?'check-circle':'alert-circle'}" class="w-5 h-5"></i><span class="font-bold">${msg}</span>`; c.appendChild(t); lucide.createIcons(); setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3000); }
+        
+        window.exportData = function() { 
+            const s = JSON.stringify({ tasks: window.tasks, personnel: window.personnelList, logs: window.logs }, null, 2); 
+            const b = new Blob([s], { type: "application/json" }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = `simset_yedek.json`; a.click(); 
+        }
+        
+        window.editTask = (id) => window.openModal(id);
+        window.editPersonnel = (id) => window.openPersonnelModal(id);
+        window.assignTaskTo = (name) => window.openModal(null, name);
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
